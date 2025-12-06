@@ -293,34 +293,6 @@ label {
     transform: translateY(-50%) scale(0.95);
 }
 
-@media only screen and (max-width: 768px) {
-    .day-sort-btn {
-        right: 100px;
-        width: 28px;
-        height: 28px;
-        font-size: 16px;
-    }
-
-    .total-count {
-        right: 3vh;
-        font-size: 0.8em;
-    }
-}
-
-@media only screen and (max-width: 480px) {
-    .day-sort-btn {
-        right: 80px;
-        width: 26px;
-        height: 26px;
-        font-size: 14px;
-    }
-
-    .total-count {
-        right: 2vh;
-        font-size: 0.75em;
-    }
-}
-
 .entry-item {
     padding: 12px 15px;
     background: var(--color-entry-light);
