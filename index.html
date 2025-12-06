@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Учет 19</title>
+    <link rel="icon" href="favicon.svg" type="image/x-icon">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js';
+        import { getMessaging, getToken, onMessage } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-messaging.js';
+        
+        // Firebase конфигурация
+        const firebaseConfig = {
+            apiKey: "AIzaSyBuhEHCX044U8IGNA7dtQG9YTP4A6fmE5E",
+            authDomain: "counter-191bc.firebaseapp.com",
+            projectId: "counter-191bc",
+            storageBucket: "counter-191bc.firebasestorage.app",
+            messagingSenderId: "940422977734",
+            appId: "1:940422977734:web:47b6b19058eef9bd4c5fc7"
+        };
+        
+        // Инициализация Firebase
+        const app = initializeApp(firebaseConfig);
+        const messaging = getMessaging(app);
+        
+        // Регистрация Service Worker
+        let serviceWorkerRegistration = null;
+        if ('serviceWorker' in navigator) {
+            // Попробуем зарегистрировать service worker
+            const registerSW = async () => {
+                const paths = [
+                    '/firebase-messaging-sw.js',
+                    './firebase-messaging-sw.js',
+                    'firebase-messaging-sw.js',
+                    window.location.pathname.replace(/\/[^/]*$/, '/') + 'firebase-messaging-sw.js'
+                ];
+
+                for (const path of paths) {
+                    try {
+                        console.log('Попытка зарегистрировать Service Worker по пути:', path);
+                        serviceWorkerRegistration = await navigator.serviceWorker.register(path, {
+                            scope: path.replace(/\/[^/]*$/, '/') || '/'
+                        });
+                        console.log('Service Worker успешно зарегистрирован по пути:', path, serviceWorkerRegistration);
+                        break;
+                    } catch (error) {
+                        console.warn(`Ошибка регистрации Service Worker по пути ${path}:`, error.message);
+                        continue;
+                    }
+                }
+
+                if (!serviceWorkerRegistration) {
+                    console.error('Не удалось зарегистрировать Service Worker ни по одному из путей');
+                }
+            };
+            registerSW();
+        }
+
+        // Функция для получения токена с правильной регистрацией SW
+        const getFCMToken = async (vapidKey) => {
+            try {
+                // Убедиться, что service worker зарегистрирован
+                if (!serviceWorkerRegistration && 'serviceWorker' in navigator) {
+                    try {
+                        // Попробуем получить уже зарегистрированный service worker
+                        serviceWorkerRegistration = await navigator.serviceWorker.ready;
+                        console.log('Service Worker готов:', serviceWorkerRegistration);
+                    } catch (error) {
+                        console.warn('Service Worker не готов, пытаемся зарегистрировать:', error);
+                        // Если service worker еще не готов, попробуем зарегистрировать
+                        const paths = [
+                            '/firebase-messaging-sw.js',
+                            './firebase-messaging-sw.js',
+                            'firebase-messaging-sw.js'
+                        ];
+
+                        for (const path of paths) {
+                            try {
+                                serviceWorkerRegistration = await navigator.serviceWorker.register(path);
+                                console.log('Service Worker зарегистрирован по пути:', path);
+                                break;
+                            } catch (err) {
+                                console.warn(`Не удалось зарегистрировать по пути ${path}:`, err.message);
+                            }
+                        }
+                    }
+                }
+
+                if (!serviceWorkerRegistration) {
+                    throw new Error('Service Worker не зарегистрирован. Убедитесь, что файл firebase-messaging-sw.js доступен на сервере.');
+                }
+
+                const options = {
+                    vapidKey: vapidKey
+                };
+
+                // Добавляем serviceWorkerRegistration только если он есть
+                if (serviceWorkerRegistration) {
+                    options.serviceWorkerRegistration = serviceWorkerRegistration;
+                }
+
+                return await getToken(messaging, options);
+            } catch (error) {
+                console.error('Ошибка при получении токена:', error);
+                throw error;
+            }
+        };
+
+        // Сохранить messaging и функции в глобальной области для использования в script.js
+        window.firebaseMessaging = messaging;
+        window.firebaseGetToken = getFCMToken;
+        
+        // Обработка сообщений, когда приложение открыто
+        onMessage(messaging, (payload) => {
+            console.log('Message received:', payload);
+            if (payload.notification) {
+                new Notification(payload.notification.title, {
+                    body: payload.notification.body,
+                    icon: payload.notification.icon || 'favicon.svg'
+                });
+            }
+        });
+    </script>
+    <script src="script.js" defer></script>
+</head>
+<body>
+<div id="app">
+    <div class="main" :class="darkTheme ? 'dark' : ''">
+        <div class="main-container">
+            <div class="container" :class="selectedTotal > 0 ? 'container-lesser' : ''">
+                <div v-if="!isAuthenticated" class="auth-form">
+                    <h2 v-if="!showRegister">Вход</h2>
+                    <h2 v-else>Регистрация</h2>
+                    
+                    <div v-if="!showRegister">
+                        <div class="form-group">
+                            <label for="username">Логин:</label>
+                            <input type="text" id="username" v-model="auth.username" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="password">Пароль:</label>
+                            <input type="password" id="password" v-model="auth.password" required>
+                        </div>
+                        <button @click="login">Войти</button>
+<!--                        <div class="auth-switch">-->
+<!--                            <a href="#" @click.prevent="showRegister = true; auth.error = null">Нет аккаунта? Зарегистрироваться</a>-->
+<!--                        </div>-->
+                    </div>
+                    
+                    <div v-else>
+                        <div class="form-group">
+                            <label for="reg-username">Логин:</label>
+                            <input type="text" id="reg-username" v-model="auth.username" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="reg-password">Пароль:</label>
+                            <input type="password" id="reg-password" v-model="auth.password" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="reg-display-name">Отображаемое имя:</label>
+                            <input type="text" id="reg-display-name" v-model="auth.display_name" required>
+                        </div>
+                        <button @click="register">Зарегистрироваться</button>
+                        <div class="auth-switch">
+                            <a href="#" @click.prevent="showRegister = false; auth.error = null">Уже есть аккаунт? Войти</a>
+                        </div>
+                    </div>
+                    
+                    <div v-if="auth.error" class="error">{{ auth.error }}</div>
+                </div>
+
+                <div v-else class="header">
+                    <button class="theme-toggle" @click="toggleTheme(!darkTheme)">
+                        <i v-if="!darkTheme" class="fas fa-moon"></i>
+                        <i v-else class="fas fa-sun"></i>
+                    </button>
+                    <div class="control-btn">
+                        <button v-if="isAdmin" @click="toggleAdminPanel" class="admin-btn">Админка</button>
+                        <button @click="logout">Выйти</button>
+                    </div>
+                </div>
+
+                <!-- Admin Panel -->
+                <div v-if="isAuthenticated && isAdmin && showAdminPanel" class="admin-panel">
+                    <h3>Управление пользователями</h3>
+                    
+                    <!-- Create New User Form -->
+                    <div class="admin-form">
+                        <h4>Создать нового пользователя</h4>
+                        <div class="form-group">
+                            <label for="new-username">Имя пользователя:</label>
+                            <input type="text" id="new-username" v-model="newUser.username" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="new-password">Пароль:</label>
+                            <input type="password" id="new-password" v-model="newUser.password" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="new-display-name">Отображаемое имя:</label>
+                            <input type="text" id="new-display-name" v-model="newUser.display_name" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="new-role">Роль:</label>
+                            <select id="new-role" v-model="newUser.role">
+                                <option value="user">Пользователь</option>
+                                <option value="admin">Администратор</option>
+                            </select>
+                        </div>
+                        <button @click="createUser" :disabled="adminLoading">
+                            {{ adminLoading ? 'Создание...' : 'Создать пользователя' }}
+                        </button>
+                        <div v-if="adminError" class="error">{{ adminError }}</div>
+                    </div>
+
+                    <!-- Users List -->
+                    <div class="users-list">
+                        <h4>Список пользователей</h4>
+                        <div v-if="adminLoading">Загрузка пользователей...</div>
+                        <div v-else-if="users.length === 0">Нет пользователей</div>
+                        <div v-else>
+                            <div v-for="user in users" :key="user.id" class="user-item">
+                                <div class="user-info">
+                                    <strong>{{ user.username }}</strong>
+                                    <span class="user-display">{{ user.display_name }}</span>
+                                    <span class="user-role" :class="user.role">{{ user.role === 'admin' ? 'Админ' : 'Пользователь' }}</span>
+                                </div>
+                                <div class="user-date">{{ formatDate(user.created_at) }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="entry-form" v-if="isAuthenticated">
+                    <div class="btn-container">
+                        <button v-if="!addVisible" @click="entryNew">Добавить</button>
+                        <button v-else @click="entryNew">Отмена</button>
+                    </div>
+                    <template v-if="addVisible">
+                        <div class="form-group">
+                            <label for="time">Время:</label>
+                            <input type="time" id="time" v-model="newEntry.time" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="date">Дата:</label>
+                            <input type="date" id="date" v-model="newEntry.date" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="count">Количество:</label>
+                            <input type="number" pattern="[0-9]*"
+                                   inputmode="numeric"
+                                   oninput="this.value=this.value.replace(/[^0-9]/g,'');" id="count" v-model.number="newEntry.count" required>мл.
+                        </div>
+                        <button @click="addEntry" :disabled="loading">Добавить</button>
+                        <div v-if="error" class="error">{{ error }}</div>
+                    </template>
+                </div>
+
+                <div class="entries-list" v-if="isAuthenticated">
+                    <div class="btn-container" style="margin: 12px">
+                        <button v-if="!listVisible" @click="showEntries">Показать записи</button>
+                        <button v-if="listVisible" @click="showEntries">Скрыть записи</button>
+                    </div>
+                    <template v-if="listVisible">
+                        <template v-if="entryCount > 1">
+                            <button class="sort" v-if="sort === 'up'" @click="changeSort">Сортировка: По возрастанию (↑)</button>
+                            <button class="sort"  v-else @click="changeSort">Сортировка: По убыванию (↓)</button>
+                        </template>
+                        <div v-if="loading">Загрузка...</div>
+                        <div v-else-if="entries.length === 0">Нет записей</div>
+                        <div v-else>
+                            <div v-for="(dateGroup, index) in visibleEntries" :key="dateGroup.date" class="date-group">
+                                <div class="date-header" @click="toggleView(index)">
+                                    <strong>{{ formatDate(dateGroup.date) }}</strong>
+                                    <span class="total-count" @click.stop="select(dateGroup.date, dateGroup.total)" :class="selectedItems[dateGroup.date] ? 'selected' : ''">
+                                        Всего: {{ dateGroup.total }}
+                                    </span>
+                                    <button
+                                        class="day-sort-btn"
+                                        @click.stop="toggleDaySort(dateGroup.date, $event)"
+                                        :title="getDaySortTitle(dateGroup.date)"
+                                        v-if="dateGroup.entries.length > 1">
+                                        {{ getDaySortIcon(dateGroup.date) }}
+                                    </button>
+                                    <svg xmlns="http://www.w3.org/2000/svg"
+                                         width="16" height="16" viewBox="0 0 24 24"
+                                         :class="arrowClass(index)">
+                                        <path d="M8.122 24l-4.122-4 8-8-8-8 4.122-4 11.878 12z"/>
+                                    </svg>
+                                </div>
+
+                                <transition name="slide">
+                                    <div v-show="!collapsedGroups[index]">
+                                        <div class="entry-item"
+                                             v-for="entry in dateGroup.entries"
+                                             :key="entry.id">
+                                            <span :data-total="entry.count">Время: {{ entry.time }}, Кол-во: {{ entry.count }}мл.</span>
+                                            <button @click="deleteEntry(entry.id)" class="delete-btn" :disabled="loading">Удалить</button>
+                                        </div>
+                                    </div>
+                                </transition>
+                            </div>
+                            <button v-if="hidden && entries.length > 5" @click="showAll" class="show-all-btn">
+                                Показать все ({{ entries.length }})
+                            </button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+            <template v-if="isAuthenticated && selectedTotal > 0 && entries.length > 1">
+                <div class="all-count">
+                    <template v-if="selected.length">
+                        <span>{{ selectedTotal }} мл.</span>
+                        <span class="clear-total" @click="clearTotal">Очистить</span>
+                    </template>
+                </div>
+            </template>
+        </div>
+    </div>
+</div>
+</body>
+</html>
