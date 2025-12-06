@@ -277,7 +277,7 @@ label {
     cursor: pointer;
     font-size: 14px;
     font-weight: bold;
-    margin-top: 20px;
+    margin-top: 1.5vh;
     transition: all 0.2s ease;
     z-index: 200;
     color: #000;
