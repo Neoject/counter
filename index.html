@@ -275,16 +275,16 @@
                             <div v-for="(dateGroup, index) in visibleEntries" :key="dateGroup.date" class="date-group">
                                 <div class="date-header" @click="toggleView(index)">
                                     <strong>{{ formatDate(dateGroup.date) }}</strong>
+                                    <button
+                                            class="day-sort-btn"
+                                            @click.stop="toggleDaySort(dateGroup.date, $event)"
+                                            :title="getDaySortTitle(dateGroup.date)"
+                                            v-if="dateGroup.entries.length > 1">
+                                        {{ getDaySortIcon(dateGroup.date) }}
+                                    </button>
                                     <span class="total-count" @click.stop="select(dateGroup.date, dateGroup.total)" :class="selectedItems[dateGroup.date] ? 'selected' : ''">
                                         Всего: {{ dateGroup.total }}
                                     </span>
-                                    <button
-                                        class="day-sort-btn"
-                                        @click.stop="toggleDaySort(dateGroup.date, $event)"
-                                        :title="getDaySortTitle(dateGroup.date)"
-                                        v-if="dateGroup.entries.length > 1">
-                                        {{ getDaySortIcon(dateGroup.date) }}
-                                    </button>
                                     <svg xmlns="http://www.w3.org/2000/svg"
                                          width="16" height="16" viewBox="0 0 24 24"
                                          :class="arrowClass(index)">
